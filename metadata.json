@@ -1,0 +1,7 @@
+{
+  "name": "ICTE Audio-to-text",
+  "description": "Professional AI-powered transcription platform for global languages. Features include live transcription, file uploads, pro plan management, and an admin dashboard.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
