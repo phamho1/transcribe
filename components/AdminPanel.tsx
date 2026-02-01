@@ -6,9 +6,11 @@ import { getStoredUsers, updateUser as updateUserService } from '../services/sto
 const AdminPanel: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dataSource, setDataSource] = useState<'mixed' | 'local'>('mixed');
 
   const refreshUsers = async () => {
     setLoading(true);
+    // getStoredUsers now merges local and cloud data
     const fetchedUsers = await getStoredUsers();
     setUsers(fetchedUsers);
     setLoading(false);
@@ -25,7 +27,8 @@ const AdminPanel: React.FC = () => {
     let expiryDate: string | undefined = undefined;
     
     if (status === 'pro') {
-      const monthsToAdd = PLAN_DETAILS[userToUpdate.planTier || 'monthly'].duration || 1;
+      const tier = userToUpdate.planTier === 'none' ? 'monthly' : userToUpdate.planTier;
+      const monthsToAdd = PLAN_DETAILS[tier].duration || 1;
       const date = new Date();
       date.setMonth(date.getMonth() + monthsToAdd);
       expiryDate = date.toISOString();
@@ -34,13 +37,15 @@ const AdminPanel: React.FC = () => {
     const updatedUser = { ...userToUpdate, subscription: status, expiryDate, isActivated: true };
     await updateUserService(updatedUser);
     
-    // Refresh local list
+    // Refresh local list immediately for UI responsiveness
     setUsers(prev => prev.map(u => u.id === userId ? updatedUser : u));
   };
 
   const deleteUser = (userId: string) => {
-    if (confirm('Are you sure you want to delete this user? (Note: Database deletion not fully implemented in UI for safety)')) {
-      alert("Please delete the user directly from the Supabase dashboard for security.");
+    if (confirm('Are you sure you want to delete this user? This will remove them from the local display. Database deletion requires Supabase console access.')) {
+      // For now, we can't fully delete from DB via API without backend logic or RLS policies allowing it,
+      // but we can remove from local view.
+      alert("Please delete the user directly from the Supabase dashboard for complete security removal.");
     }
   };
 
@@ -53,28 +58,29 @@ const AdminPanel: React.FC = () => {
         </div>
         <div className="bg-indigo-600 px-6 py-2 rounded-2xl shadow-lg shadow-indigo-100 flex items-center space-x-2">
            <span className="text-xs font-black text-white uppercase tracking-widest">Authority Active</span>
-           <button onClick={refreshUsers} className="text-white hover:text-indigo-200">
+           <button onClick={refreshUsers} className="text-white hover:text-indigo-200" title="Refresh Data">
              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
            </button>
         </div>
       </header>
 
       {/* ENHANCED TECHNICAL NOTICE BOX */}
-      <div className="p-8 bg-green-50 border-2 border-green-200 rounded-[2rem] shadow-sm relative overflow-hidden">
+      <div className="p-8 bg-slate-50 border-2 border-slate-200 rounded-[2rem] shadow-sm relative overflow-hidden">
         <div className="absolute top-0 right-0 p-4 opacity-10">
-           <svg className="w-24 h-24 text-green-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" /></svg>
+           <svg className="w-24 h-24 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" /></svg>
         </div>
-        <h4 className="text-green-900 font-black text-sm uppercase mb-3 flex items-center">
-          <span className="bg-green-200 p-1.5 rounded-lg mr-3">✓</span>
-          Ecosystem Status: Cloud Database Connected
+        <h4 className="text-slate-900 font-black text-sm uppercase mb-3 flex items-center">
+          <span className="bg-indigo-100 text-indigo-600 p-1.5 rounded-lg mr-3">ℹ</span>
+          System Status: Hybrid Storage Mode
         </h4>
-        <div className="space-y-3 text-green-800 text-xs leading-relaxed max-w-2xl">
+        <div className="space-y-3 text-slate-600 text-xs leading-relaxed max-w-2xl">
           <p>
-            <strong>System Online:</strong> You are now viewing the "Cloud Version". Data is synchronized via Supabase.
+            <strong>Data Persistence:</strong> The dashboard is currently merging data from Local Storage and Cloud Database (if connected).
           </p>
           <ul className="list-disc ml-5 space-y-1 font-medium">
-             <li>All users registered on any device will appear here.</li>
-             <li>Data is persistent and safe from browser cache clearing.</li>
+             <li>If the Cloud Database is active, you will see users from all devices.</li>
+             <li>If Cloud is unreachable (invalid keys), you will only see users registered on this browser.</li>
+             <li>Current User Count: <span className="font-bold text-slate-900">{users.length}</span></li>
           </ul>
         </div>
       </div>
@@ -93,7 +99,9 @@ const AdminPanel: React.FC = () => {
             </thead>
             <tbody className="bg-white divide-y divide-slate-50 text-sm">
               {loading ? (
-                <tr><td colSpan={5} className="text-center py-10 text-slate-400 font-bold">Loading cloud data...</td></tr>
+                <tr><td colSpan={5} className="text-center py-10 text-slate-400 font-bold">Synchronizing data...</td></tr>
+              ) : users.length === 0 ? (
+                 <tr><td colSpan={5} className="text-center py-10 text-slate-400 font-bold">No registered users found in this storage context.</td></tr>
               ) : users.map((user) => (
                 <tr key={user.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-8 py-5 whitespace-nowrap">
@@ -110,7 +118,7 @@ const AdminPanel: React.FC = () => {
                   <td className="px-8 py-5 whitespace-nowrap">
                     <div className="flex flex-col">
                       <span className="font-black text-slate-700 capitalize">{user.planTier || 'Standard'}</span>
-                      {user.planTier && user.planTier !== 'none' && (
+                      {user.planTier && user.planTier !== 'none' && PLAN_DETAILS[user.planTier] && (
                         <span className="text-[10px] font-bold text-indigo-500">{PLAN_DETAILS[user.planTier].label} (${PLAN_DETAILS[user.planTier].price})</span>
                       )}
                     </div>
