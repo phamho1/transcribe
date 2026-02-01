@@ -39,48 +39,88 @@ const markAsDeleted = (id: string) => {
   }
 };
 
+/**
+ * Retrieves users from both Local Storage and Supabase (if available).
+ * Merges the lists to ensure data persistence even if the backend is unreachable or empty.
+ */
 export const getStoredUsers = async (): Promise<User[]> => {
+  // 1. Load Local Data (Baseline)
+  const localUsers = getLocalData<User>(USERS_STORAGE_KEY);
+  const userMap = new Map<string, User>();
+  localUsers.forEach(u => userMap.set(u.id, u));
+
+  // 2. Try to Load Cloud Data (Enhancement)
   try {
     const { data, error } = await supabase.from('users').select('*');
-    if (!error && data) return data as User[];
+    if (!error && data && Array.isArray(data)) {
+      // Merge cloud users. 
+      // Note: In a real app, Cloud should usually overwrite Local. 
+      // Here, we prioritize ensuring the user EXISTS in the list.
+      (data as User[]).forEach(u => {
+        // If local has a newer version (e.g. just updated locally), we might want to keep local?
+        // For simplicity, we assume Cloud is source of truth if it exists, 
+        // but we definitely keep local users that aren't in cloud yet.
+        userMap.set(u.id, u);
+      });
+    }
   } catch (err) {
-    console.warn("Supabase unreachable, falling back to local storage.");
+    console.warn("Supabase unreachable or misconfigured. Running in offline/local mode.");
   }
-  return getLocalData<User>(USERS_STORAGE_KEY);
+
+  return Array.from(userMap.values());
 };
 
 export const saveUsers = async (users: User[]) => {
+  // 1. Save to Cloud
   try {
+    // Upsert allows inserting or updating
     await supabase.from('users').upsert(users, { onConflict: 'id' });
-  } catch (e) {}
+  } catch (e) {
+    // Ignore cloud errors
+  }
+  // 2. Save to Local
   setLocalData(USERS_STORAGE_KEY, users);
 };
 
 export const registerUser = async (user: User): Promise<boolean> => {
+  // 1. Save to Cloud
   try {
     await supabase.from('users').insert([user]);
   } catch (err) {}
 
+  // 2. Save to Local (Always)
   const users = getLocalData<User>(USERS_STORAGE_KEY);
-  if (!users.find(u => u.email === user.email)) {
-    users.push(user);
-    setLocalData(USERS_STORAGE_KEY, users);
+  // Check if email exists locally to avoid duplicates
+  const existingIndex = users.findIndex(u => u.email === user.email);
+  if (existingIndex >= 0) {
+    users[existingIndex] = user; // Update existing
+  } else {
+    users.push(user); // Add new
   }
+  setLocalData(USERS_STORAGE_KEY, users);
+  
   return true; 
 };
 
 export const updateUser = async (updatedUser: User) => {
+  // 1. Update Cloud
   try {
     await supabase.from('users').update(updatedUser).eq('id', updatedUser.id);
   } catch (err) {}
 
+  // 2. Update Local List
   const users = getLocalData<User>(USERS_STORAGE_KEY);
   const index = users.findIndex(u => u.id === updatedUser.id);
   if (index !== -1) {
     users[index] = updatedUser;
     setLocalData(USERS_STORAGE_KEY, users);
+  } else {
+    // If not found locally (maybe only in cloud before), add it
+    users.push(updatedUser);
+    setLocalData(USERS_STORAGE_KEY, users);
   }
 
+  // 3. Update Current Session if matches
   const current = localStorage.getItem(LOCAL_SESSION_KEY);
   if (current) {
     const parsed = JSON.parse(current);
@@ -111,14 +151,18 @@ export const getStoredTranscriptions = async (userId: string): Promise<Transcrip
   const localRecords = getLocalData<TranscriptionRecord>(TRANSCRIPTIONS_STORAGE_KEY);
   const userLocalRecords = localRecords.filter(t => t.userId === userId);
 
-  // 3. Merge
+  // 3. Merge Strategies
   const recordMap = new Map<string, TranscriptionRecord>();
+  
+  // Add Cloud first
   cloudRecords.forEach(r => recordMap.set(r.id, r));
+  
+  // Add Local (if not present)
   userLocalRecords.forEach(r => {
     if (!recordMap.has(r.id)) recordMap.set(r.id, r);
   });
 
-  // 4. Filter out Tombstones
+  // 4. Filter out Tombstones (Deleted items)
   const finalRecords = Array.from(recordMap.values())
     .filter(r => !deletedIds.includes(r.id))
     .sort((a, b) => b.timestamp - a.timestamp);
@@ -127,10 +171,12 @@ export const getStoredTranscriptions = async (userId: string): Promise<Transcrip
 };
 
 export const saveTranscription = async (record: TranscriptionRecord) => {
+  // 1. Cloud
   try {
     await supabase.from('transcriptions').insert([record]);
   } catch (err) {}
 
+  // 2. Local
   const all = getLocalData<TranscriptionRecord>(TRANSCRIPTIONS_STORAGE_KEY);
   all.push(record);
   setLocalData(TRANSCRIPTIONS_STORAGE_KEY, all);
@@ -140,12 +186,12 @@ export const deleteTranscription = async (id: string): Promise<boolean> => {
   // Always mark as deleted locally first to ensure immediate effect
   markAsDeleted(id);
 
-  // Remove from local storage array
+  // Remove from local storage array (cleanup)
   const all = getLocalData<TranscriptionRecord>(TRANSCRIPTIONS_STORAGE_KEY);
   const filtered = all.filter(t => t.id !== id);
   setLocalData(TRANSCRIPTIONS_STORAGE_KEY, filtered);
 
-  // Try Cloud delete (don't wait for it to finish UI-wise)
+  // Try Cloud delete
   try {
     await supabase.from('transcriptions').delete().eq('id', id);
   } catch (err) {}
