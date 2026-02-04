@@ -194,7 +194,7 @@ const LandingPage: React.FC<LandingPageProps> = ({
              <div className="absolute top-8 right-8 text-white text-opacity-10 group-hover:text-opacity-20 group-hover:rotate-12 transition-all duration-500">
                 <ICONS.Cpu className="h-20 w-20" />
              </div>
-             <h4 className="text-3xl font-black mb-3 tracking-tight">ICTE Ecosystem</h4>
+             <h4 className="text-3xl font-black mb-3 tracking-tight">ICTE Robots</h4>
              <p className="text-slate-300 mb-8 text-sm leading-relaxed max-w-xs">Explore the official home of ICTE Robots. Discover our hardware solutions, robotic intelligence, and official community news.</p>
              <a 
                 href="https://i-cte.org/robot" 
