@@ -177,10 +177,10 @@ const LandingPage: React.FC<LandingPageProps> = ({
              <div className="absolute top-8 right-8 text-white text-opacity-10 group-hover:text-opacity-20 group-hover:scale-110 transition-all duration-500">
                 <ICONS.Speaker className="h-20 w-20" />
              </div>
-             <h4 className="text-3xl font-black mb-3 tracking-tight">Text-to-Speech</h4>
+             <h4 className="text-3xl font-black mb-3 tracking-tight">ICTE: Text-to-Speech</h4>
              <p className="text-rose-100 mb-8 text-sm leading-relaxed max-w-xs">Instantly transform any text into natural-sounding speech. Perfect for accessibility, learning, and content creation.</p>
              <a 
-                href="https://phamho1.github.io/icterobot/" 
+                href="https://icte-text-speech.vercel.app/" 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="inline-flex items-center px-8 py-4 bg-white text-rose-600 font-black rounded-2xl hover:bg-rose-50 transition-all shadow-xl active:scale-95"
